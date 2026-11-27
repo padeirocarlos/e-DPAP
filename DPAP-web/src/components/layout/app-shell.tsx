@@ -32,6 +32,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(can("conformance:review")
       ? [{ href: routes.conformance(locale), label: dict.nav.conformance }]
       : []),
+    // Bulk Excel import of questionnaires — Supervisor+ only.
+    ...(can("import:submissions")
+      ? [{ href: routes.importSubmissions(locale), label: dict.nav.importSubmissions }]
+      : []),
     { href: routes.network(locale), label: dict.nav.network },
     // Every role can read/export reports.
     ...(can("reports:read")

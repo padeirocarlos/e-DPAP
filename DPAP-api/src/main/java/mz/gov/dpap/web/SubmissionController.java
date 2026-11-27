@@ -6,6 +6,7 @@ import java.util.UUID;
 import mz.gov.dpap.domain.SubmissionStatus;
 import mz.gov.dpap.dto.CommentRequest;
 import mz.gov.dpap.dto.DuplicateCandidateDto;
+import mz.gov.dpap.dto.ImportResultDto;
 import mz.gov.dpap.dto.PageResponse;
 import mz.gov.dpap.dto.QcFlagDto;
 import mz.gov.dpap.dto.ReviewCommentDto;
@@ -13,12 +14,14 @@ import mz.gov.dpap.dto.SubmissionDto;
 import mz.gov.dpap.dto.SubmissionRequest;
 import mz.gov.dpap.dto.TransitionRequest;
 import mz.gov.dpap.service.RegistryService;
+import mz.gov.dpap.service.SubmissionImportService;
 import mz.gov.dpap.service.SubmissionService;
 import mz.gov.dpap.service.SubmissionService.SubmissionFilters;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/submissions")
@@ -26,10 +29,13 @@ public class SubmissionController {
 
     private final SubmissionService submissions;
     private final RegistryService registry;
+    private final SubmissionImportService importer;
 
-    public SubmissionController(SubmissionService submissions, RegistryService registry) {
+    public SubmissionController(SubmissionService submissions, RegistryService registry,
+            SubmissionImportService importer) {
         this.submissions = submissions;
         this.registry = registry;
+        this.importer = importer;
     }
 
     @GetMapping
@@ -55,6 +61,18 @@ public class SubmissionController {
             @Valid @RequestBody SubmissionRequest request, Authentication auth) {
         SubmissionDto created = submissions.create(request, auth);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    /**
+     * Bulk-create interviews from an uploaded Excel workbook (the import
+     * template). Each row becomes a DRAFT submission; the response reports per
+     * interview what was created, rejected, or needs fixing before submitting.
+     */
+    @PostMapping("/import")
+    public ImportResultDto importWorkbook(
+            @RequestParam("file") MultipartFile file, Authentication auth) throws java.io.IOException {
+        String name = file.getOriginalFilename();
+        return importer.importWorkbook(file.getBytes(), name == null ? "import.xlsx" : name, auth);
     }
 
     @PostMapping("/{id}/transitions")

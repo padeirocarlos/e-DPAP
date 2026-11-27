@@ -1,6 +1,7 @@
 package mz.gov.dpap.web;
 
 import mz.gov.dpap.domain.AuditAction;
+import mz.gov.dpap.form.ImportTemplateService;
 import mz.gov.dpap.service.AuditService;
 import mz.gov.dpap.service.ExportService;
 import org.springframework.http.HttpHeaders;
@@ -20,10 +21,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class ExportController {
 
     private final ExportService exports;
+    private final ImportTemplateService importTemplate;
     private final AuditService audit;
 
-    public ExportController(ExportService exports, AuditService audit) {
+    public ExportController(ExportService exports, ImportTemplateService importTemplate, AuditService audit) {
         this.exports = exports;
+        this.importTemplate = importTemplate;
         this.audit = audit;
     }
 
@@ -67,6 +70,24 @@ public class ExportController {
         audit.record(AuditAction.EXPORT, "FORM", "dictionary",
                 "Dicionário de dados (" + format + ")", auth.getName());
         return download(body, type, filename);
+    }
+
+    /**
+     * Blank Excel bulk-import template, generated from the current form schema
+     * (post-BRD enhancement — speed up questionnaire creation). Downloading it
+     * is audited like any other export.
+     */
+    @GetMapping("/form/import-template")
+    public ResponseEntity<byte[]> importTemplate(Authentication auth) {
+        byte[] bytes = importTemplate.workbook();
+        audit.record(AuditAction.EXPORT, "FORM", "import-template",
+                "Modelo de importação de questionários", auth.getName());
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"modelo-importacao-questionarios.xlsx\"")
+                .body(bytes);
     }
 
     private ResponseEntity<byte[]> download(String body, MediaType type, String filename) {

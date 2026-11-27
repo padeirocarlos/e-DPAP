@@ -244,4 +244,184 @@ public class FormService {
         }
         return null;
     }
+
+    // -----------------------------------------------------------------------
+    // Structured schema accessors — shared by the Excel import template
+    // generator (ImportTemplateService) and the bulk importer
+    // (SubmissionImportService). Both are schema-driven; nothing about the
+    // questionnaire is hard-coded in those services.
+    // -----------------------------------------------------------------------
+
+    /** One selectable option / code-list item (code + Portuguese label). */
+    public record CodeItem(int code, String labelPt) {
+        /** The "código — rótulo" presentation used in the template dropdowns. */
+        public String display() {
+            return code + " — " + labelPt;
+        }
+    }
+
+    /** A scalar questionnaire field, resolved for template/import use. */
+    public record FieldDef(
+            String id, String var, String name, String type, String required,
+            String labelPt, String relevance, Integer otherCode, List<CodeItem> options) {
+        public boolean isCoded() {
+            return "select_one".equals(type) || "select_multiple".equals(type) || "yes_no".equals(type);
+        }
+    }
+
+    /** A roster column. */
+    public record ColumnDef(
+            String col, String name, String type, String labelPt, String role,
+            String calc, boolean readonly, List<CodeItem> options) {
+        public boolean isRowKey() {
+            return "row_key".equals(role);
+        }
+        public boolean isCoded() {
+            return "select_one".equals(type) || "select_multiple".equals(type) || "yes_no".equals(type);
+        }
+    }
+
+    /** A fixed-roster row (its stable row-key code + label). */
+    public record FixedRow(int code, String labelPt) {
+    }
+
+    /** A roster (fixed or repeatable) with its rows and columns. */
+    public record RosterDef(
+            String id, String var, String kind, String labelPt,
+            List<FixedRow> fixedRows, List<ColumnDef> columns) {
+        public boolean isFixed() {
+            return "fixed".equals(kind);
+        }
+    }
+
+    /** A questionnaire module with its fields and rosters (schema order). */
+    public record ModuleDef(
+            String key, String titlePt, String relevance, List<Integer> appliesTo,
+            List<FieldDef> fields, List<RosterDef> rosters) {
+    }
+
+    /** The special codes (96 Outro / 98 Não sabe / 99 Não respondeu / -1). */
+    public List<CodeItem> specialCodes() {
+        return resolveList(schema.path("code_lists").path("special"));
+    }
+
+    /** The actor-type code list (0.13): the five actor types with their labels. */
+    public List<CodeItem> actorTypes() {
+        return resolveList(schema.path("code_lists").path("actor_type"));
+    }
+
+    /**
+     * The values a coded field/column accepts in bulk import, as friendly
+     * labels (no numeric codes): the field's own options plus the special
+     * answers the capture form offers — "Outro" (when the field has an
+     * {@code other_code}), "Não sabe" (98) and "Não respondeu" (99). The user
+     * never has to know the numbers; they pick or type the words.
+     */
+    public List<CodeItem> importOptions(FieldDef f) {
+        return augmentSpecials(f.type(), f.options(), f.otherCode());
+    }
+
+    /** Import-accepted values for a roster column (friendly labels, with specials). */
+    public List<CodeItem> importOptions(ColumnDef c) {
+        return augmentSpecials(c.type(), c.options(), null);
+    }
+
+    private List<CodeItem> augmentSpecials(String type, List<CodeItem> base, Integer otherCode) {
+        boolean coded = "select_one".equals(type) || "select_multiple".equals(type) || "yes_no".equals(type);
+        if (!coded) {
+            return base;
+        }
+        List<CodeItem> out = new ArrayList<>(base);
+        Map<Integer, String> special = new java.util.LinkedHashMap<>();
+        for (CodeItem s : specialCodes()) {
+            special.put(s.code(), s.labelPt());
+        }
+        // "Outro": present as a plain option on most coded fields already; add a
+        // friendly entry only when the field expects a specify-other and lacks it.
+        if (otherCode != null && out.stream().noneMatch(o -> o.code() == 96)) {
+            out.add(new CodeItem(96, "Outro"));
+        }
+        // "Não sabe" / "Não respondeu" are offered on every coded field.
+        addSpecial(out, 98, special.getOrDefault(98, "Não sabe"));
+        addSpecial(out, 99, special.getOrDefault(99, "Não respondeu"));
+        return out;
+    }
+
+    private static void addSpecial(List<CodeItem> out, int code, String label) {
+        if (out.stream().noneMatch(o -> o.code() == code)) {
+            out.add(new CodeItem(code, label));
+        }
+    }
+
+    /** The full questionnaire as structured modules, in schema order. */
+    public List<ModuleDef> modules() {
+        List<ModuleDef> out = new ArrayList<>();
+        for (JsonNode m : schema.withArray("modules")) {
+            List<FieldDef> fields = new ArrayList<>();
+            for (JsonNode f : m.withArray("fields")) {
+                fields.add(new FieldDef(
+                        f.path("id").asText(), f.path("var").asText(), f.path("name").asText(),
+                        f.path("type").asText(), f.path("required").asText("N"),
+                        f.path("label_pt").asText(), nullable(f, "relevance"),
+                        f.has("other_code") ? f.get("other_code").asInt() : null,
+                        resolveOptions(f)));
+            }
+            List<RosterDef> rosters = new ArrayList<>();
+            for (JsonNode r : m.withArray("rosters")) {
+                List<FixedRow> fixed = new ArrayList<>();
+                for (JsonNode rk : r.withArray("rows")) {
+                    fixed.add(new FixedRow(rk.path("code").asInt(), rk.path("label_pt").asText()));
+                }
+                List<ColumnDef> cols = new ArrayList<>();
+                for (JsonNode c : r.withArray("columns")) {
+                    cols.add(new ColumnDef(
+                            c.path("col").asText(), c.path("name").asText(), c.path("type").asText(),
+                            c.path("label_pt").asText(), nullable(c, "role"),
+                            nullable(c, "calc"), c.path("readonly").asBoolean(false),
+                            resolveOptions(c)));
+                }
+                rosters.add(new RosterDef(
+                        r.path("id").asText(), r.path("var").asText(r.path("id").asText()),
+                        r.path("kind").asText("repeatable"), r.path("label_pt").asText(),
+                        fixed, cols));
+            }
+            List<Integer> appliesTo = new ArrayList<>();
+            for (JsonNode at : m.withArray("applies_to")) {
+                appliesTo.add(at.asInt());
+            }
+            out.add(new ModuleDef(
+                    m.path("key").asText(), m.path("title_pt").asText(), nullable(m, "relevance"),
+                    appliesTo, fields, rosters));
+        }
+        return out;
+    }
+
+    /** Resolve a field/column's options: inline `options`, a `list` reference, or yes_no. */
+    private List<CodeItem> resolveOptions(JsonNode node) {
+        if (node.has("options")) {
+            return resolveList(node.get("options"));
+        }
+        if (node.has("list")) {
+            return resolveList(schema.path("code_lists").path(node.get("list").asText()));
+        }
+        if ("yes_no".equals(node.path("type").asText())) {
+            return resolveList(schema.path("code_lists").path("yes_no"));
+        }
+        return List.of();
+    }
+
+    private static List<CodeItem> resolveList(JsonNode arr) {
+        List<CodeItem> out = new ArrayList<>();
+        if (arr != null && arr.isArray()) {
+            for (JsonNode it : arr) {
+                out.add(new CodeItem(it.path("code").asInt(), it.path("label_pt").asText()));
+            }
+        }
+        return out;
+    }
+
+    private static String nullable(JsonNode node, String field) {
+        JsonNode v = node.get(field);
+        return v == null || v.isNull() ? null : v.asText();
+    }
 }

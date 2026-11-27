@@ -73,6 +73,11 @@ public class SecurityConfig {
                         // Review comments: supervisors + data managers + admin.
                         .requestMatchers(HttpMethod.POST, "/submissions/*/comments")
                             .hasAnyRole("SUPERVISOR", "DATA_MANAGER", "SYS_ADMIN")
+                        // Bulk import: template download + workbook upload (office staff).
+                        .requestMatchers(HttpMethod.GET, "/form/import-template")
+                            .hasAnyRole("SUPERVISOR", "DATA_MANAGER", "SYS_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/submissions/import")
+                            .hasAnyRole("SUPERVISOR", "DATA_MANAGER", "SYS_ADMIN")
                         // Submission collection: enumerators create/edit; review transitions are
                         // authorized per-action in the service against the actor's team.
                         .requestMatchers(HttpMethod.POST, "/submissions")

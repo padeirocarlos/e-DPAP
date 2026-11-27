@@ -16,6 +16,7 @@ export const segments = {
   submissions: "entrevistas",
   newSubmission: "entrevistas/nova",
   conformance: "conformidade",
+  importSubmissions: "importar",
   network: "rede",
   reports: "relatorios",
   administration: "administracao",
@@ -46,6 +47,7 @@ export const routes = {
   submissionDetail: (l: Locale, id: string) =>
     `${path(l, segments.submissions)}/${encodeURIComponent(id)}`,
   conformance: (l: Locale) => path(l, segments.conformance),
+  importSubmissions: (l: Locale) => path(l, segments.importSubmissions),
   network: (l: Locale) => path(l, segments.network),
   reports: (l: Locale) => path(l, segments.reports),
   administration: (l: Locale) => path(l, segments.administration),
@@ -85,5 +87,11 @@ export function actorGeoExportUrl(
 /** Data-dictionary export per form version (FR-EXP-3). */
 export function dictionaryExportUrl(locale: Locale, format: "json" | "csv"): string {
   const params = new URLSearchParams({ kind: "dictionary", format, lang: locale });
+  return `/api/download/export?${params.toString()}`;
+}
+
+/** Blank Excel bulk-import template, generated from the current form schema. */
+export function importTemplateUrl(locale: Locale): string {
+  const params = new URLSearchParams({ kind: "import-template", lang: locale });
   return `/api/download/export?${params.toString()}`;
 }

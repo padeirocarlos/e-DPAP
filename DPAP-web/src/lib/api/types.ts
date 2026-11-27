@@ -329,3 +329,20 @@ export type Indicators = {
     networkEdges: number;
   };
 };
+
+/** Per-interview outcome of a bulk Excel import. */
+export type ImportResultRow = {
+  ref: string;
+  status: "CREATED" | "REJECTED" | "INFO";
+  submissionId: string | null;
+  errors: string[];
+  warnings: string[];
+};
+
+/** Result of importing one bulk-import workbook. */
+export type ImportResult = {
+  total: number;
+  created: number;
+  rejected: number;
+  rows: ImportResultRow[];
+};

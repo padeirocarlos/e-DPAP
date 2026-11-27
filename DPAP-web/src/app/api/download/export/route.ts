@@ -2,7 +2,8 @@
  * Export download proxy for GeoJSON/KML and the data dictionary (BRD FR-EXP).
  * Like the actors proxy, it attaches the session bearer token server-side and
  * streams the backend's bytes (a download can't carry the httpOnly cookie).
- * `kind=geo` → backend `/actors/export`; `kind=dictionary` → `/form/dictionary`.
+ * `kind=geo` → backend `/actors/export`; `kind=dictionary` → `/form/dictionary`;
+ * `kind=import-template` → `/form/import-template` (the Excel bulk-import model).
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -19,21 +20,37 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const langParam = sp.get("lang");
   const locale = langParam && isLocale(langParam) ? langParam : defaultLocale;
-  const kind = sp.get("kind") === "dictionary" ? "dictionary" : "geo";
+  const kindParam = sp.get("kind");
+  const kind =
+    kindParam === "dictionary"
+      ? "dictionary"
+      : kindParam === "import-template"
+        ? "import-template"
+        : "geo";
 
+  // The import template belongs to the import page; other exports to reports.
+  const errorBase =
+    kind === "import-template" ? routes.importSubmissions(locale) : routes.reports(locale);
   const failure = (reason: "formato" | "exportacao") =>
     NextResponse.redirect(
-      new URL(`${routes.reports(locale)}?${REPORT_ERROR_PARAM}=${reason}`, request.nextUrl.origin),
+      new URL(`${errorBase}?${REPORT_ERROR_PARAM}=${reason}`, request.nextUrl.origin),
     );
 
   const session = await getActiveSession();
   if (!session) return NextResponse.redirect(new URL(routes.login(locale), request.nextUrl.origin));
-  if (!can(session.user.role, "reports:read")) return failure("exportacao");
+  const permission = kind === "import-template" ? "import:submissions" : "reports:read";
+  if (!can(session.user.role, permission)) return failure("exportacao");
 
+  const endpoint =
+    kind === "dictionary"
+      ? "/form/dictionary"
+      : kind === "import-template"
+        ? "/form/import-template"
+        : "/actors/export";
   const base = appConfig.api.baseUrl.replace(/\/$/, "");
-  const upstream = new URL(`${base}${kind === "dictionary" ? "/form/dictionary" : "/actors/export"}`);
+  const upstream = new URL(`${base}${endpoint}`);
   const format = sp.get("format");
-  if (format) upstream.searchParams.set("format", format);
+  if (format && kind !== "import-template") upstream.searchParams.set("format", format);
   if (kind === "geo" && sp.get("anonymised") === "true") {
     upstream.searchParams.set("anonymised", "true");
   }

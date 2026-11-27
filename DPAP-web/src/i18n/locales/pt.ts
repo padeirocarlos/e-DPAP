@@ -56,6 +56,7 @@ export const pt = {
     actors: "Atores",
     submissions: "Entrevistas",
     conformance: "Conformidade",
+    importSubmissions: "Importar",
     network: "Rede",
     reports: "Relatórios",
     administration: "Administração",
@@ -80,6 +81,49 @@ export const pt = {
     },
     noFlags: "—",
     open: "Abrir",
+  },
+
+  importSubmissions: {
+    title: "Importação de questionários",
+    subtitle:
+      "Preencha muitas entrevistas num ficheiro Excel e importe-as de uma só vez. As entrevistas são criadas como rascunho.",
+    step1Title: "1. Baixar o modelo",
+    step1Hint:
+      "O modelo é gerado a partir do questionário actual. Não altere os cabeçalhos nem apague a linha da versão.",
+    download: "Baixar modelo Excel",
+    step2Title: "2. Preencher e importar",
+    step2Hint:
+      "Uma linha por entrevista no separador «Questionário»; as tabelas repetíveis têm separador próprio, escolhendo a entrevista na coluna «Entrevista (ref)».",
+    choose: "Escolher ficheiro",
+    noFile: "Seleccione um ficheiro .xlsx.",
+    submit: "Importar",
+    importing: "A importar…",
+    howToTitle: "Como preencher",
+    how: {
+      ref: "A referência de cada entrevista é gerada pelo sistema e já vem preenchida (coluna cinzenta) — não a altere; nas tabelas, escolha-a no menu pendente.",
+      dropdowns: "Nas células com lista, escolha a opção pelo nome no menu pendente (ex.: «Magude») — não precisa de saber códigos.",
+      multi: "Escolha múltipla: separe os nomes das opções por ponto-e-vírgula (ex.: «Agricultura; Pesca»).",
+      special: "Sem resposta? Escreva «Outro» (e especifique ao lado), «Não sabe» ou «Não respondeu» — nunca números.",
+      modules: "Preencha só os módulos que se aplicam ao tipo de actor da entrevista (indicado em cada banda verde e na folha «Instruções»); deixe os restantes em branco.",
+      gps: "A localização GPS (Latitude/Longitude) é opcional — deixe em branco se não a tiver.",
+      draft: "As entrevistas são criadas como rascunho para revisão antes de submeter.",
+    },
+    resultTitle: "Resultado da importação",
+    summary: "{created} criada(s), {rejected} rejeitada(s) de {total}.",
+    createdBadge: "Criada",
+    rejectedBadge: "Rejeitada",
+    infoBadge: "Aviso",
+    warningsLabel: "A corrigir antes de submeter:",
+    errorsLabel: "Problemas:",
+    columns: {
+      ref: "Referência",
+      status: "Estado",
+      detail: "Detalhe",
+    },
+    noResult: "Nenhum resultado ainda.",
+    forbidden: "Não tem permissão para importar questionários.",
+    uploadError: "Não foi possível importar o ficheiro. Verifique que é o modelo .xlsx e tente novamente.",
+    downloadError: "Não foi possível gerar o modelo. É necessário o servidor completo (não o modo de demonstração).",
   },
 
   submissions: {

@@ -16,16 +16,20 @@ export type Permission =
   | "actors:delete"
   | "reports:read"
   | "conformance:review"
+  | "import:submissions"
   | "admin:access";
 
 // `conformance:review` — the Data Conformance (Conformidade de Dados) review
 // queue. Supervisors and above validate submitted interviews; enumerators
 // (interviewers), analysts and partners must NOT see it. Mirrors the backend
 // review-role rules (comments/transitions = SUPERVISOR/DATA_MANAGER/SYS_ADMIN).
+// `import:submissions` — bulk-create interviews from the Excel import template.
+// Office roles (supervisor+) only; mirrors the backend SecurityConfig rules for
+// `/form/import-template` and `POST /submissions/import`.
 const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
-  sysadmin: ["actors:read", "reports:read", "actors:write", "actors:delete", "conformance:review", "admin:access"],
-  datamanager: ["actors:read", "reports:read", "actors:write", "actors:delete", "conformance:review"],
-  supervisor: ["actors:read", "reports:read", "actors:write", "conformance:review"],
+  sysadmin: ["actors:read", "reports:read", "actors:write", "actors:delete", "conformance:review", "import:submissions", "admin:access"],
+  datamanager: ["actors:read", "reports:read", "actors:write", "actors:delete", "conformance:review", "import:submissions"],
+  supervisor: ["actors:read", "reports:read", "actors:write", "conformance:review", "import:submissions"],
   enumerator: ["actors:read", "reports:read", "actors:write"],
   analyst: ["actors:read", "reports:read"],
   partner: ["actors:read", "reports:read"],

@@ -30,8 +30,34 @@ import org.springframework.transaction.annotation.Transactional;
 public class RegistryService {
 
     /** q0_06 / q0_13 codes → the existing DB codes/enums. */
-    private static final Map<Integer, String> DISTRICT_BY_CODE = Map.of(
+    public static final Map<Integer, String> DISTRICT_BY_CODE = Map.of(
             1, "BOA", 2, "MAG", 3, "MAN", 4, "MAR", 5, "MTL", 6, "MAT", 7, "MOA", 8, "NAM");
+
+    /**
+     * Maps a q0_06 district code to the DB {@code district.code} (FK target).
+     * Accepts the integer code the schema uses or an already-mapped 3-letter
+     * string; returns {@code null} when it resolves to no real district.
+     */
+    public static String districtCodeForQ0_06(Object q0_06) {
+        if (q0_06 == null) {
+            return null;
+        }
+        if (q0_06 instanceof String str) {
+            String trimmed = str.trim();
+            if (trimmed.matches("[A-Z]{3}")) {
+                return trimmed;
+            }
+            try {
+                return DISTRICT_BY_CODE.get(Integer.valueOf(trimmed));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        if (q0_06 instanceof Number n) {
+            return DISTRICT_BY_CODE.get(n.intValue());
+        }
+        return null;
+    }
 
     private final ActorRepository actors;
     private final SubmissionRepository submissions;
