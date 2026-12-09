@@ -10,6 +10,7 @@ import { getActiveSession } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import {
   createSubmission,
+  updateSubmission,
   transitionSubmission,
   addComment,
   mergeActor,
@@ -54,6 +55,32 @@ export async function createSubmissionAction(
   }
 }
 
+export async function updateSubmissionAction(
+  id: string,
+  answers: Record<string, unknown>,
+  version: number,
+): Promise<SubmissionMutationResult> {
+  const session = await getActiveSession();
+  if (!session || !can(session.user.role, "actors:write")) {
+    return { ok: false, code: "FORBIDDEN" };
+  }
+  try {
+    const updated = await updateSubmission(id, { answers, version }, { token: session.apiToken });
+    return { ok: true, id: updated.id };
+  } catch (err) {
+    if (err instanceof ApiError && err.code === "VALIDATION") {
+      return { ok: false, code: "VALIDATION", message: err.message };
+    }
+    if (err instanceof ApiError && err.code === "CONFLICT") {
+      return { ok: false, code: "STALE" };
+    }
+    if (err instanceof ApiError && err.code === "FORBIDDEN") {
+      return { ok: false, code: "FORBIDDEN" };
+    }
+    return { ok: false, code: "ERROR" };
+  }
+}
+
 export async function transitionSubmissionAction(
   id: string,
   action: SubmissionAction,
@@ -75,8 +102,11 @@ export async function transitionSubmissionAction(
     if (err instanceof ApiError && err.code === "VALIDATION") {
       return { ok: false, code: "VALIDATION", message: err.message };
     }
-    if (err instanceof ApiError && (err.code === "CONFLICT")) {
-      return { ok: false, code: "STALE" };
+    if (err instanceof ApiError && err.code === "CONFLICT") {
+      // 409 covers both a true version conflict and a business rule that blocks
+      // the transition (e.g. publishing with no district). The backend sends a
+      // specific Portuguese reason — surface it instead of a generic message.
+      return { ok: false, code: "STALE", message: err.message };
     }
     if (err instanceof ApiError && err.code === "FORBIDDEN") {
       return { ok: false, code: "FORBIDDEN" };

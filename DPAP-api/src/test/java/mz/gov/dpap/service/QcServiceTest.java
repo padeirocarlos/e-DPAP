@@ -90,4 +90,25 @@ class QcServiceTest {
         qc.runChecks(s);
         assertThat(rulesRaised()).contains("BR-QC-4");
     }
+
+    @Test
+    void flagsIncompleteQuestionnaireWithoutRejecting() {
+        // A consenting individual producer with almost nothing else filled — the
+        // shape of the bulk-imported data. It must be flagged (BR-QC-8), not rejected.
+        var s = submission(Map.of("q0_12", 1, "q0_13", 1), -26.0, 32.5, 6.0);
+        var raised = qc.runChecks(s).stream().map(QcFlag::getRuleId).toList();
+        assertThat(rulesRaised()).contains("BR-QC-8");
+        assertThat(raised).isNotNull();
+    }
+
+    @Test
+    void completenessFlagReportsPercentAndMissingFields() {
+        var s = submission(Map.of("q0_12", 1, "q0_13", 1), -26.0, 32.5, 6.0);
+        qc.runChecks(s);
+        ArgumentCaptor<QcFlag> cap = ArgumentCaptor.forClass(QcFlag.class);
+        org.mockito.Mockito.verify(flags, org.mockito.Mockito.atLeast(1)).save(cap.capture());
+        QcFlag completeness = cap.getAllValues().stream()
+                .filter(f -> "BR-QC-8".equals(f.getRuleId())).findFirst().orElseThrow();
+        assertThat(completeness.getMessage()).contains("incompleto").contains("%");
+    }
 }

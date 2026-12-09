@@ -12,6 +12,7 @@ import mz.gov.dpap.dto.QcFlagDto;
 import mz.gov.dpap.dto.ReviewCommentDto;
 import mz.gov.dpap.dto.SubmissionDto;
 import mz.gov.dpap.dto.SubmissionRequest;
+import mz.gov.dpap.dto.SubmissionUpdateRequest;
 import mz.gov.dpap.dto.TransitionRequest;
 import mz.gov.dpap.service.RegistryService;
 import mz.gov.dpap.service.SubmissionImportService;
@@ -73,6 +74,13 @@ public class SubmissionController {
             @RequestParam("file") MultipartFile file, Authentication auth) throws java.io.IOException {
         String name = file.getOriginalFilename();
         return importer.importWorkbook(file.getBytes(), name == null ? "import.xlsx" : name, auth);
+    }
+
+    /** Edit a correctable submission's answers (DRAFT or RETURNED). */
+    @PutMapping("/{id}")
+    public SubmissionDto update(
+            @PathVariable UUID id, @RequestBody SubmissionUpdateRequest request, Authentication auth) {
+        return submissions.update(id, request, auth);
     }
 
     @PostMapping("/{id}/transitions")

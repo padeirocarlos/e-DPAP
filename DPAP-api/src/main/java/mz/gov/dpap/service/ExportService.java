@@ -41,6 +41,9 @@ public class ExportService {
         for (Actor a : activeActors()) {
             boolean individual = a.getActorType() == ActorType.PRODUCER;
             double[] pt = point(a, anonymised && individual);
+            if (pt == null) {
+                continue; // no coordinates — omit from the spatial export
+            }
             ObjectNode feature = features.addObject();
             feature.put("type", "Feature");
             ObjectNode geom = feature.putObject("geometry");
@@ -69,6 +72,9 @@ public class ExportService {
         for (Actor a : activeActors()) {
             boolean individual = a.getActorType() == ActorType.PRODUCER;
             double[] pt = point(a, anonymised && individual);
+            if (pt == null) {
+                continue; // no coordinates — omit from the spatial export
+            }
             sb.append("<Placemark><name>").append(xml(displayName(a, anonymised && individual)))
                     .append("</name>");
             sb.append("<description>").append(xml(a.getActorUid())).append("</description>");
@@ -102,6 +108,9 @@ public class ExportService {
     }
 
     private static double[] point(Actor a, boolean jitter) {
+        if (a.getLatitude() == null || a.getLongitude() == null) {
+            return null; // actor registered without coordinates
+        }
         double lon = a.getLongitude();
         double lat = a.getLatitude();
         if (jitter) {

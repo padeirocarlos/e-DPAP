@@ -73,9 +73,11 @@ public class RegistryService {
     @Transactional
     public Actor publishFromSubmission(Submission s) {
         Map<String, Object> a = s.getAnswers();
-        if (s.getLatitude() == null || s.getLongitude() == null) {
-            throw new ConflictException("Não é possível publicar sem coordenadas GPS.");
-        }
+        // GPS is NOT required to publish: bulk-imported/legacy interviews often
+        // have no coordinates and can't be re-collected. The actor is registered
+        // without a map point (actor.geom stays null); the missing GPS is already
+        // recorded as the BR-QC-1 quality flag at submit. District, however, is
+        // structural — the actor_uid is MPT-<district>-NNNNNN — so it stays required.
         String districtCode = resolveDistrict(s);
         if (districtCode == null) {
             throw new ConflictException("Distrito em falta ou inválido.");

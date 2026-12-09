@@ -46,6 +46,8 @@ export const routes = {
   newSubmission: (l: Locale) => path(l, segments.newSubmission),
   submissionDetail: (l: Locale, id: string) =>
     `${path(l, segments.submissions)}/${encodeURIComponent(id)}`,
+  editSubmission: (l: Locale, id: string) =>
+    `${path(l, segments.submissions)}/${encodeURIComponent(id)}/editar`,
   conformance: (l: Locale) => path(l, segments.conformance),
   importSubmissions: (l: Locale) => path(l, segments.importSubmissions),
   network: (l: Locale) => path(l, segments.network),

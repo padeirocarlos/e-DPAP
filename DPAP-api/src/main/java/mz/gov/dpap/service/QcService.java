@@ -30,6 +30,9 @@ public class QcService {
     private static final int DURATION_MIN = 10;
     private static final int DURATION_MAX = 180;
     private static final double DK_RATE_THRESHOLD = 0.20;
+    // Completeness (BR-QC-8): below 50% answered -> HIGH, below 80% -> MEDIUM.
+    private static final double COMPLETENESS_HIGH = 0.50;
+    private static final double COMPLETENESS_MEDIUM = 0.80;
 
     private final QcFlagRepository flags;
     private final ActorRepository actors;
@@ -51,6 +54,7 @@ public class QcService {
         checkDuration(a, s);
         checkDuplicate(a, s);
         checkDontKnowRate(a, s);
+        checkCompleteness(s);
 
         return flags.findBySubmissionIdOrderByCreatedAtAsc(s.getId());
     }
@@ -132,6 +136,35 @@ public class QcService {
             raise(s, "BR-QC-5", QcSeverity.MEDIUM,
                     "Mais de 20% dos campos obrigatórios foram respondidos com 'Não sabe/Não respondeu'.");
         }
+    }
+
+    /**
+     * BR-QC-8 (completeness): flag — never reject — a questionnaire with missing
+     * required answers. This is what lets legacy/bulk-imported data collected with
+     * a reduced instrument (and no longer re-collectable) move through the workflow
+     * into the registry, carrying a visible completeness score and the list of the
+     * fields that were never collected, instead of fabricating the missing values.
+     */
+    private void checkCompleteness(Submission s) {
+        FormService.Completeness c = forms.completeness(s.getAnswers());
+        if (c.required() == 0 || c.missingIds().isEmpty()) {
+            return;
+        }
+        double ratio = (double) c.answered() / c.required();
+        QcSeverity sev = ratio < COMPLETENESS_HIGH ? QcSeverity.HIGH
+                : ratio < COMPLETENESS_MEDIUM ? QcSeverity.MEDIUM : QcSeverity.LOW;
+        int miss = c.missingIds().size();
+        int show = Math.min(8, miss);
+        String sample = String.join(", ", c.missingIds().subList(0, show));
+        if (miss > show) {
+            sample += ", …";
+        }
+        String msg = "Questionário incompleto: " + c.percent()
+                + "% dos campos obrigatórios preenchidos; " + miss + " em falta (" + sample + ").";
+        if (msg.length() > 500) {
+            msg = msg.substring(0, 500);
+        }
+        raise(s, "BR-QC-8", sev, msg);
     }
 
     private static Integer toMinutes(Object v) {

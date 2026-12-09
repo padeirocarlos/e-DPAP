@@ -58,6 +58,14 @@ export function createSubmission(
   return http.post<Submission>(PATHS.collection, input, { token: options?.token });
 }
 
+export function updateSubmission(
+  id: string,
+  body: { answers: Record<string, unknown>; version?: number },
+  options?: { token?: string },
+) {
+  return http.put<Submission>(PATHS.byId(id), body, { token: options?.token });
+}
+
 export function transitionSubmission(
   id: string,
   body: { action: SubmissionAction; reason?: string; version?: number },

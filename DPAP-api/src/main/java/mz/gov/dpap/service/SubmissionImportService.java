@@ -71,6 +71,7 @@ public class SubmissionImportService {
         ImportParse parse = parse(bytes);
         List<ImportResultDto.Row> rows = new ArrayList<>();
         int created = 0;
+        int updated = 0;
         int rejected = 0;
 
         if (!parse.globalWarnings().isEmpty()) {
@@ -80,6 +81,19 @@ public class SubmissionImportService {
         // GPS (geopoint) and photo (image) can't be supplied via bulk import, so
         // don't nag about them — drop their "required" warnings.
         java.util.Set<String> skipVars = nonImportableVars();
+
+        // Provenance + idempotency namespace: the source file. The client UUID is
+        // derived from (source file + ref), NOT the ref alone, so two different
+        // workbooks that happen to share refs (e.g. several district files all cut
+        // from one downloaded template, prefix "E-XXXXX-0001…") each create their
+        // own submissions instead of silently overwriting one another. Re-uploading
+        // the *same* file stays idempotent (same name + refs → updates in place).
+        // The source also goes in device_id (varchar 120); the marker in app_version
+        // (varchar 40) — never the filename there, a long name overflows 40 chars.
+        String source = (filename == null || filename.isBlank()) ? "import-xlsx" : filename.trim();
+        if (source.length() > 120) {
+            source = source.substring(0, 120);
+        }
 
         for (ParsedSubmission ps : parse.submissions()) {
             if (!ps.errors().isEmpty()) {
@@ -91,13 +105,25 @@ public class SubmissionImportService {
                     .filter(err -> !skipVars.contains(err.var()))
                     .map(FormService.FieldError::messagePt).toList();
             try {
+                // Submit on import (submit = true) so the interview enters the review
+                // workflow and gets its QC flags — including the BR-QC-8 completeness
+                // flag — instead of stalling in DRAFT. A missing required answer no
+                // longer blocks the submit (SubmissionService.revalidate); only
+                // genuinely invalid data (bad code / constraint) rejects the row here.
+                UUID clientUuid = UUID.nameUUIDFromBytes(
+                        ("edpap-import:" + source + ":" + ps.ref()).getBytes(StandardCharsets.UTF_8));
+                boolean existed = submissions.existsByClientUuid(clientUuid);
                 SubmissionRequest req = new SubmissionRequest(
-                        UUID.nameUUIDFromBytes(("edpap-import:" + ps.ref()).getBytes(StandardCharsets.UTF_8)),
-                        null, forms.version(), districtOf(ps.answers()), ps.answers(),
-                        "import-xlsx", filename, false);
+                        clientUuid, null, forms.version(), districtOf(ps.answers()), ps.answers(),
+                        source, "import-xlsx", true);
                 SubmissionDto dto = submissions.create(req, auth);
-                created++;
-                rows.add(new ImportResultDto.Row(ps.ref(), "CREATED", dto.id(), List.of(), warnings));
+                if (existed) {
+                    updated++;
+                    rows.add(new ImportResultDto.Row(ps.ref(), "UPDATED", dto.id(), List.of(), warnings));
+                } else {
+                    created++;
+                    rows.add(new ImportResultDto.Row(ps.ref(), "CREATED", dto.id(), List.of(), warnings));
+                }
             } catch (RuntimeException e) {
                 rejected++;
                 rows.add(new ImportResultDto.Row(ps.ref(), "REJECTED", null,
@@ -105,7 +131,7 @@ public class SubmissionImportService {
                         List.of()));
             }
         }
-        return new ImportResultDto(parse.submissions().size(), created, rejected, rows);
+        return new ImportResultDto(parse.submissions().size(), created, updated, rejected, rows);
     }
 
     /** Pure parse step (testable without a database). */

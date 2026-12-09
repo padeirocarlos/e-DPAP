@@ -92,6 +92,29 @@ export function getSubmission(id: string): Submission | undefined {
   return store.items.find((s) => s.id === id);
 }
 
+/** Edit a correctable submission's answers (DRAFT/RETURNED) — mock of PUT /submissions/{id}. */
+export function updateSubmission(
+  id: string,
+  answers: Record<string, unknown>,
+  version: number | undefined,
+):
+  | { ok: true; submission: Submission }
+  | { ok: false; code: "NOT_FOUND" | "CONFLICT" } {
+  const s = store.items.find((x) => x.id === id);
+  if (!s) return { ok: false, code: "NOT_FOUND" };
+  if (version != null && version !== s.version) return { ok: false, code: "CONFLICT" };
+  if (s.status !== "DRAFT" && s.status !== "RETURNED") return { ok: false, code: "CONFLICT" };
+  const keys = deriveKeys(answers ?? {});
+  Object.assign(s, {
+    answers: answers ?? {},
+    ...keys,
+    districtCode: keys.districtCode ?? s.districtCode,
+    updatedAt: new Date().toISOString(),
+    version: s.version + 1,
+  });
+  return { ok: true, submission: s };
+}
+
 export function listSubmissions(filters: SubmissionFilters = {}): Paginated<Submission> {
   let items = store.items;
   if (filters.status) items = items.filter((s) => s.status === filters.status);

@@ -12,7 +12,11 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: dict.submissions.title };
 }
 
-export default async function SubmissionsPage() {
+export default async function SubmissionsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const dict = await getDictionary();
 
   return (
@@ -22,9 +26,10 @@ export default async function SubmissionsPage() {
         subtitle={dict.submissions.subtitle}
         actions={<NewSubmissionButton />}
       />
+      {/* searchParams is request-time data; await it inside the boundary */}
       <Suspense fallback={<Loading label={dict.common.states.loading} />}>
         <RequirePermission permission="actors:read">
-          <SubmissionsTable />
+          <SubmissionsTable searchParams={searchParams} />
         </RequirePermission>
       </Suspense>
     </>

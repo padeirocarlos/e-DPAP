@@ -55,11 +55,13 @@ public class Actor {
     @Column(name = "locality_code", length = 24)
     private String localityCode;
 
-    @Column(nullable = false)
-    private double latitude;
+    // Nullable: an actor published from a GPS-less interview has no coordinates
+    // (and no generated geom point) — see migration V10.
+    @Column
+    private Double latitude;
 
-    @Column(nullable = false)
-    private double longitude;
+    @Column
+    private Double longitude;
 
     @Column(name = "responsible_person", length = 160)
     private String responsiblePerson;

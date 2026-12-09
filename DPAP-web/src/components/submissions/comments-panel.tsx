@@ -25,6 +25,12 @@ export function CommentsPanel({
   const dict = useDictionary();
   const locale = useLocale();
   const t = dict.submissions.review;
+
+  // The review-comment "status" is the workflow action that produced it
+  // (the backend stores the enum name, e.g. RETURN / REJECT). Translate it so
+  // the chip never shows the raw English code.
+  const actionLabels = dict.submissions.actions as Record<string, string>;
+  const statusLabel = (status: string) => actionLabels[status] ?? status;
   const router = useRouter();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,7 +62,7 @@ export function CommentsPanel({
               <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
                 <span className="font-medium text-zinc-700 dark:text-zinc-300">{c.author}</span>
                 <span>
-                  {c.status ? <span className="mr-2 rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">{c.status}</span> : null}
+                  {c.status ? <span className="mr-2 rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">{statusLabel(c.status)}</span> : null}
                   {formatDate(c.createdAt, locale)}
                 </span>
               </div>
