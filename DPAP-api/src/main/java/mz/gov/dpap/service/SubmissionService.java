@@ -20,6 +20,7 @@ import mz.gov.dpap.dto.QcFlagDto;
 import mz.gov.dpap.dto.ReviewCommentDto;
 import mz.gov.dpap.dto.SubmissionDto;
 import mz.gov.dpap.dto.SubmissionRequest;
+import mz.gov.dpap.dto.SubmissionUpdateRequest;
 import mz.gov.dpap.dto.TransitionRequest;
 import mz.gov.dpap.form.FormService;
 import mz.gov.dpap.repository.AppUserRepository;
@@ -124,9 +125,46 @@ public class SubmissionService {
         return toDto(saved, qcFlags.countBySubmissionId(saved.getId()));
     }
 
+    /**
+     * Edit the answers of a correctable submission (return-for-correction,
+     * FR-QC-3). Only a DRAFT or RETURNED questionnaire can be edited; the status
+     * is preserved (a RETURNED one is re-submitted afterwards via the normal
+     * transition, which re-runs validation + QC). Authorized like SUBMIT: the
+     * owning enumerator, or any reviewer role.
+     */
+    @Transactional
+    public SubmissionDto update(UUID id, SubmissionUpdateRequest req, Authentication auth) {
+        AppUser actor = currentUser(auth);
+        Submission s = require(id);
+
+        if (req.version() != null && !req.version().equals(s.getVersion())) {
+            throw new StaleVersionException("A entrevista foi alterada por outra pessoa. Actualize e tente novamente.");
+        }
+        if (s.getStatus() != SubmissionStatus.DRAFT && s.getStatus() != SubmissionStatus.RETURNED) {
+            throw new ConflictException(
+                    "Só é possível editar entrevistas em rascunho ou devolvidas.");
+        }
+        authorizeEdit(s, actor);
+
+        s.setAnswers(req.answers() != null ? req.answers() : Map.of());
+        s.setUpdatedBy(actor.getEmail());
+        applyDerivedKeys(s);
+
+        Submission saved = repo.saveAndFlush(s);
+        audit.record(AuditAction.UPDATE, "SUBMISSION", saved.getId().toString(),
+                "Edição de respostas (" + saved.getStatus() + ")", actor.getEmail());
+        return toDto(saved, qcFlags.countBySubmissionId(saved.getId()));
+    }
+
     @Transactional(readOnly = true)
     public SubmissionDto get(UUID id) {
         return toDto(require(id), qcFlags.countBySubmissionId(id));
+    }
+
+    /** Whether a submission with this client UUID already exists (idempotency probe). */
+    @Transactional(readOnly = true)
+    public boolean existsByClientUuid(UUID clientUuid) {
+        return clientUuid != null && repo.findByClientUuid(clientUuid).isPresent();
     }
 
     @Transactional(readOnly = true)
@@ -173,7 +211,7 @@ public class SubmissionService {
         Submission s = require(id);
 
         if (req.version() != null && !req.version().equals(s.getVersion())) {
-            throw new StaleVersionException("Submission was modified by someone else");
+            throw new StaleVersionException("A entrevista foi alterada por outra pessoa. Actualize e tente novamente.");
         }
 
         SubmissionAction action = req.action();
@@ -277,6 +315,17 @@ public class SubmissionService {
         extraction.extractRosters(s);
     }
 
+    /** An enumerator may edit only their own submission; reviewers may edit any. */
+    private void authorizeEdit(Submission s, AppUser actor) {
+        Role role = actor.getRole();
+        boolean ok = role == Role.ENUMERATOR
+                ? actor.getId().equals(s.getEnumeratorId())
+                : REVIEW_ROLES.contains(role);
+        if (!ok) {
+            throw new AccessDeniedException("Role " + role + " cannot edit this submission");
+        }
+    }
+
     private void authorizeTransition(SubmissionAction action, Submission s, AppUser actor) {
         Role role = actor.getRole();
         boolean ok = switch (action) {
@@ -291,9 +340,19 @@ public class SubmissionService {
         }
     }
 
-    /** BR-RT-2: block the transition while a required, relevant field is empty/invalid. */
+    /**
+     * BR-RT-2: block a SUBMIT only while a relevant field holds <em>invalid</em>
+     * data — an unrecognised code, too many options, an exclusive-option conflict,
+     * or a constraint violation. A merely <em>missing</em> required answer is no
+     * longer blocking: incompleteness is recorded as a QC flag (BR-QC-8, see
+     * {@link QcService#runChecks}) so legacy/bulk data collected with a reduced
+     * instrument — and which can no longer be re-collected — still flows through
+     * the workflow into the registry, with its gaps visible rather than fabricated.
+     */
     private void revalidate(Submission s) {
-        List<FormService.FieldError> errors = forms.validate(s.getAnswers());
+        List<FormService.FieldError> errors = forms.validate(s.getAnswers()).stream()
+                .filter(e -> !"required".equals(e.code()))
+                .toList();
         if (!errors.isEmpty()) {
             FormService.FieldError first = errors.get(0);
             throw new ValidationException(
@@ -308,11 +367,15 @@ public class SubmissionService {
         s.setActorType(asInt(a.get("q0_13")));
         s.setInterviewResult(asInt(a.get("q0_15")));
         s.setInterviewDate(asDate(a.get("q0_02")));
-        s.setActorName(asStr(a.get("qA_01")));
-        s.setAcronym(asStr(a.get("qA_02")));
+        // These typed columns are a projection of the authoritative `answers`
+        // jsonb (used for filtering/indexing), so clamping an over-length value to
+        // the column width is lossless — the full answer stays in the jsonb. It
+        // keeps dirty bulk-imported data from failing on "value too long".
+        s.setActorName(clamp(asStr(a.get("qA_01")), 255));
+        s.setAcronym(clamp(asStr(a.get("qA_02")), 255));
         s.setOperationLevel(asInt(a.get("qA_17")));
         s.setLegalStatus(asInt(a.get("qA_19")));
-        s.setNuit(asStr(a.get("qA_21")));
+        s.setNuit(clamp(asStr(a.get("qA_21")), 9));
         s.setContactSharingConsent(eqCode(a.get("qA_23"), 1));
 
         Object gps = a.get("q0_10");
@@ -368,6 +431,14 @@ public class SubmissionService {
 
     private static String asStr(Object v) {
         return v == null ? null : v.toString();
+    }
+
+    /** Trim a projection value to its column width (the full value lives in answers jsonb). */
+    private static String clamp(String v, int max) {
+        if (v == null) {
+            return null;
+        }
+        return v.length() <= max ? v : v.substring(0, max);
     }
 
     private static LocalDate asDate(Object v) {

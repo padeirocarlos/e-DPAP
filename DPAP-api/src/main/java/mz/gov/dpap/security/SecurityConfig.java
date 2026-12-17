@@ -82,6 +82,8 @@ public class SecurityConfig {
                         // authorized per-action in the service against the actor's team.
                         .requestMatchers(HttpMethod.POST, "/submissions")
                             .hasAnyRole("ENUMERATOR", "SUPERVISOR", "DATA_MANAGER", "SYS_ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/submissions/*")
+                            .hasAnyRole("ENUMERATOR", "SUPERVISOR", "DATA_MANAGER", "SYS_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/submissions/*/transitions")
                             .hasAnyRole("ENUMERATOR", "SUPERVISOR", "DATA_MANAGER", "SYS_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/submissions/*/attachments")

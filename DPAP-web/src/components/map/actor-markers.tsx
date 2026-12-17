@@ -17,14 +17,17 @@ export async function ActorMarkers() {
     getDictionary(),
   ]);
 
-  const markers: ActorMarker[] = result.items.map((a) => ({
-    id: a.id,
-    name: a.name,
-    lat: a.latitude,
-    lng: a.longitude,
-    typeLabel: dict.domain.actorType[a.actorType],
-    sector: a.sector,
-  }));
+  const markers: ActorMarker[] = result.items
+    // Actors published without GPS have no point — omit them from the map.
+    .filter((a) => a.latitude != null && a.longitude != null)
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      lat: a.latitude as number,
+      lng: a.longitude as number,
+      typeLabel: dict.domain.actorType[a.actorType],
+      sector: a.sector,
+    }));
 
   return <MapView markers={markers} />;
 }

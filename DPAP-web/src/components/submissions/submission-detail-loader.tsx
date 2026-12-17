@@ -56,6 +56,9 @@ export async function SubmissionDetailLoader({ params }: { params: Promise<{ id:
 
   const canComment = can(session.user.role, "actors:write");
   const canMerge = can(session.user.role, "actors:delete");
+  const canEdit =
+    can(session.user.role, "actors:write") &&
+    (submission.status === "DRAFT" || submission.status === "RETURNED");
 
   const title = submission.questionnaireNumber != null
     ? `${t.detailTitle} #${submission.questionnaireNumber}`
@@ -67,12 +70,22 @@ export async function SubmissionDetailLoader({ params }: { params: Promise<{ id:
         title={title}
         subtitle={submission.actorName ?? undefined}
         actions={
-          <Link
-            href={routes.submissions(locale)}
-            className="rounded-md border border-black/15 px-4 py-2 text-sm font-medium dark:border-white/20"
-          >
-            {t.back}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit ? (
+              <Link
+                href={routes.editSubmission(locale, submission.id)}
+                className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+              >
+                {t.edit}
+              </Link>
+            ) : null}
+            <Link
+              href={routes.submissions(locale)}
+              className="rounded-md border border-black/15 px-4 py-2 text-sm font-medium dark:border-white/20"
+            >
+              {t.back}
+            </Link>
+          </div>
         }
       />
 

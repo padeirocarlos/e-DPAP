@@ -24,6 +24,13 @@ server:
   servlet:
     # The frontend's NEXT_PUBLIC_API_BASE_URL points at ".../api".
     context-path: /api
+    # Bulk-import workbooks (hundreds/thousands of interviews) and submission
+    # photos exceed Spring's 1 MB default max-file-size — raise the multipart
+    # limits so POST /submissions/import is not rejected before the parser runs.
+    # Override with MAX_UPLOAD_SIZE in constrained environments.
+    multipart:
+      max-file-size: ${MAX_UPLOAD_SIZE:32MB}
+      max-request-size: ${MAX_UPLOAD_SIZE:32MB}
   port: ${PORT:8080}
 
 app:

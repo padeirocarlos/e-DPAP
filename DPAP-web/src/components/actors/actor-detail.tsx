@@ -67,12 +67,14 @@ export function ActorDetail({
         <Row
           label={d.coordinates}
           value={
-            <span className="tabular-nums">
-              {actor.latitude.toFixed(6)}, {actor.longitude.toFixed(6)}{" "}
-              <Link href={routes.map(locale)} className="text-emerald-700 hover:underline dark:text-emerald-400">
-                · {d.viewOnMap}
-              </Link>
-            </span>
+            actor.latitude != null && actor.longitude != null ? (
+              <span className="tabular-nums">
+                {actor.latitude.toFixed(6)}, {actor.longitude.toFixed(6)}{" "}
+                <Link href={routes.map(locale)} className="text-emerald-700 hover:underline dark:text-emerald-400">
+                  · {d.viewOnMap}
+                </Link>
+              </span>
+            ) : undefined
           }
         />
       </Card>

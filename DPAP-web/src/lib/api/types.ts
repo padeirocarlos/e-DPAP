@@ -32,8 +32,8 @@ export type ActorSummary = {
   actorType: ActorTypeCode;
   sector: SectorCode;
   districtCode: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   updatedAt: string;
 };
 
@@ -47,8 +47,8 @@ export type Actor = SyncEnvelope & {
   districtCode: string;
   administrativePostCode: string;
   localityCode?: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   responsiblePerson?: string;
   phone?: string;
   email?: string;
@@ -333,7 +333,7 @@ export type Indicators = {
 /** Per-interview outcome of a bulk Excel import. */
 export type ImportResultRow = {
   ref: string;
-  status: "CREATED" | "REJECTED" | "INFO";
+  status: "CREATED" | "UPDATED" | "REJECTED" | "INFO";
   submissionId: string | null;
   errors: string[];
   warnings: string[];
@@ -343,6 +343,7 @@ export type ImportResultRow = {
 export type ImportResult = {
   total: number;
   created: number;
+  updated: number;
   rejected: number;
   rows: ImportResultRow[];
 };

@@ -10,6 +10,6 @@ public record ActorSummaryDto(
         ActorType actorType,
         Sector sector,
         String districtCode,
-        double latitude,
-        double longitude,
+        Double latitude,
+        Double longitude,
         Instant updatedAt) {}

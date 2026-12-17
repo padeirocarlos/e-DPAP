@@ -154,6 +154,55 @@ public class FormService {
         return vars;
     }
 
+    /** Completeness of a submission: how many required, relevant fields are answered. */
+    public record Completeness(int required, int answered, List<String> missingIds,
+            List<String> missingLabels) {
+        public int percent() {
+            return required == 0 ? 100 : (int) Math.round(100.0 * answered / required);
+        }
+    }
+
+    /**
+     * Measure how complete an answer map is, counting only required fields that are
+     * currently relevant (and not system-generated). Unlike {@link #validate} this
+     * never fails: it is used to <em>flag</em> — not reject — an incomplete
+     * questionnaire, so legacy or bulk-imported data collected with a reduced
+     * instrument (and no longer re-collectable) still flows through the workflow
+     * while its gaps stay visible. Missing answers are reported as field ids +
+     * Portuguese labels.
+     */
+    public Completeness completeness(Map<String, Object> answers) {
+        int required = 0;
+        int answered = 0;
+        List<String> missingIds = new ArrayList<>();
+        List<String> missingLabels = new ArrayList<>();
+        for (JsonNode module : schema.withArray("modules")) {
+            if (!Expr.isRelevant(module.path("relevance").asText(null), answers)) {
+                continue;
+            }
+            for (JsonNode f : module.withArray("fields")) {
+                String req = f.path("required").asText("N");
+                if (!(req.equals("Y") || req.equals("C"))) {
+                    continue;
+                }
+                if (!Expr.isRelevant(f.path("relevance").asText(null), answers)) {
+                    continue;
+                }
+                if (f.path("system_generated").asBoolean(false)) {
+                    continue;
+                }
+                required++;
+                if (isAnswered(answers.get(f.path("var").asText()))) {
+                    answered++;
+                } else {
+                    missingIds.add(f.path("id").asText());
+                    missingLabels.add(f.path("label_pt").asText(f.path("var").asText()));
+                }
+            }
+        }
+        return new Completeness(required, answered, missingIds, missingLabels);
+    }
+
     /** Validate every relevant field of a submission answer context. */
     public List<FieldError> validate(Map<String, Object> answers) {
         List<FieldError> errors = new ArrayList<>();

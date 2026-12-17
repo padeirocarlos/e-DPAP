@@ -3,21 +3,24 @@
 /**
  * Bulk-import workspace (client). Two steps: download the schema-generated
  * Excel template (a plain navigation to the token-forwarding proxy), then
- * upload a filled workbook through the `importSubmissionsAction` Server Action
- * and show the per-interview result. All copy comes from the dictionary.
+ * upload a filled workbook to the token-forwarding upload proxy
+ * (`/api/upload/import`, a Route Handler — NOT a Server Action, so the workbook
+ * is not capped by the 1 MB Server Action body limit) and show the
+ * per-interview result. All copy comes from the dictionary.
  */
 
 import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { useDictionary, useLocale } from "@/i18n/provider";
 import { format } from "@/i18n/format";
 import { importTemplateUrl } from "@/config/routes";
-import { importSubmissionsAction, type ImportActionResult } from "@/lib/actions/import";
 import type { ImportResult } from "@/lib/api/types";
 
 export function ImportPanel({ downloadError }: { downloadError?: boolean }) {
   const dict = useDictionary();
   const t = dict.importSubmissions;
   const locale = useLocale();
+  const router = useRouter();
 
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -36,13 +39,21 @@ export function ImportPanel({ downloadError }: { downloadError?: boolean }) {
     setResult(null);
     const data = new FormData();
     data.set("file", file);
-    data.set("lang", locale);
     startTransition(async () => {
-      const res: ImportActionResult = await importSubmissionsAction(data);
-      if (res.ok) {
-        setResult(res.result);
-      } else {
-        setError(res.code === "FORBIDDEN" ? t.forbidden : res.code === "NO_FILE" ? t.noFile : t.uploadError);
+      try {
+        const res = await fetch("/api/upload/import", { method: "POST", body: data });
+        if (res.ok) {
+          setResult((await res.json()) as ImportResult);
+          // New submissions appear in the interview list and conformance queue.
+          router.refresh();
+          return;
+        }
+        if (res.status === 403) setError(t.forbidden);
+        else if (res.status === 400) setError(t.noFile);
+        else if (res.status === 413) setError(t.tooLarge);
+        else setError(t.uploadError);
+      } catch {
+        setError(t.uploadError);
       }
     });
   };
@@ -120,6 +131,9 @@ function ImportResultView({ result }: { result: ImportResult }) {
     if (status === "CREATED") {
       return { label: t.createdBadge, cls: "bg-emerald-700/10 text-emerald-700 dark:text-emerald-400" };
     }
+    if (status === "UPDATED") {
+      return { label: t.updatedBadge, cls: "bg-sky-500/15 text-sky-700 dark:text-sky-300" };
+    }
     if (status === "REJECTED") {
       return { label: t.rejectedBadge, cls: "bg-flag-red/10 text-flag-red" };
     }
@@ -132,10 +146,14 @@ function ImportResultView({ result }: { result: ImportResult }) {
       <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
         {format(t.summary, {
           created: result.created,
+          updated: result.updated,
           rejected: result.rejected,
           total: result.total,
         })}
       </p>
+      {result.updated > 0 ? (
+        <p className="mt-1 text-xs text-sky-700 dark:text-sky-300">{t.updatedNote}</p>
+      ) : null}
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
